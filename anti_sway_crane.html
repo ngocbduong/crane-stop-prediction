@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anti-Sway Crane Prototype</title>
+<style>
+  :root {
+    --bg: #f3f4f1; --panel: #ffffff; --ink: #1b1f23; --muted: #596270; --line: #d8dbd5;
+    --sky: #eef1ee; --floor: #cdd1ca; --steel: #6c7682; --trolley: #2f6f8f; --load: #3b4654;
+    --stop: #e0540a; --target: #25883f; --on: #0b7a75; --off: #8a5a00; --warn: #c42b2b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121518; --panel: #1b2024; --ink: #e8eaed; --muted: #9aa4af; --line: #2d353b;
+      --sky: #171c20; --floor: #2f373d; --steel: #8a95a2; --trolley: #4aa3c7; --load: #a9b4c1;
+      --stop: #ff8a3d; --target: #55d06b; --on: #2ec4b6; --off: #e0a53a; --warn: #ff6b6b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; }
+  h1 { font-size: 20px; margin: 0 0 2px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 16px; max-width: 70ch; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .scene-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px;
+    border-bottom: 1px solid var(--line); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px;
+    font-weight: 600; font-size: 13px; border: 1px solid currentColor; }
+  .pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .pill.on { color: var(--on); } .pill.off { color: var(--off); }
+  .legend { margin-left: auto; display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+    margin-right: 6px; vertical-align: -1px; background: var(--c); }
+  #scene { display: block; width: 100%; touch-action: none; cursor: crosshair; border-radius: 0 0 12px 12px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .grid .card { padding: 14px 16px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
+  .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+  button { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+  button:hover { border-color: var(--steel); }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--trolley); outline-offset: 2px; }
+  button.jog { flex: 1; font-size: 16px; padding: 12px; user-select: none; touch-action: none; }
+  button.jog.held { background: var(--trolley); color: #fff; border-color: var(--trolley); }
+  button.big { width: 100%; padding: 12px; font-weight: 600; font-size: 15px; border-width: 2px; }
+  button.big.on { color: var(--on); border-color: var(--on); }
+  button.big.off { color: var(--off); border-color: var(--off); }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; background: var(--bg); }
+  .hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }
+  label.chk { display: flex; gap: 8px; align-items: center; margin: 7px 0; cursor: pointer; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 6px 0 10px; }
+  .seg input { position: absolute; opacity: 0; }
+  .seg label { text-align: center; padding: 7px 4px; cursor: pointer; font-size: 12.5px; border-right: 1px solid var(--line); }
+  .seg label:last-of-type { border-right: 0; }
+  .seg input:checked + label { background: var(--stop); color: #fff; font-weight: 600; }
+  .seg input:focus-visible + label { outline: 2px solid var(--trolley); outline-offset: -2px; }
+  .slider { margin: 10px 0; }
+  .slider .top { display: flex; justify-content: space-between; }
+  .slider output { font-variant-numeric: tabular-nums; color: var(--muted); }
+  input[type=range] { width: 100%; accent-color: var(--trolley); }
+  .stat { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0;
+    border-bottom: 1px dashed var(--line); gap: 12px; }
+  .stat:last-of-type { border-bottom: 0; }
+  .stat span:first-child { color: var(--muted); }
+  .stat b { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+  .stat.hero b { font-size: 22px; color: var(--stop); }
+  .good { color: var(--target); } .bad { color: var(--warn); }
+  .meter { height: 6px; background: var(--bg); border-radius: 3px; overflow: hidden; margin-top: 2px; }
+  .meter div { height: 100%; width: 0; background: var(--trolley); transition: width 0.05s; }
+  #scope { display: block; width: 100%; height: 190px; margin-top: 10px; }
+  .full { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Anti-sway crane prototype</h1>
+  <p class="sub">Trolley and swinging load with LQR anti-sway (300&nbsp;kg trolley). Jog the trolley, let go, and the flag shows where it will come to rest if you release the joystick right now.</p>
+
+  <section class="card">
+    <div class="scene-head">
+      <span id="pill" class="pill on"><i></i><span>Anti-sway ON</span></span>
+      <div class="legend">
+        <span style="--c:var(--stop)">predicted stop point</span>
+        <span style="--c:color-mix(in srgb, var(--stop) 40%, transparent)">load swing after stop</span>
+        <span style="--c:var(--target)">target</span>
+        <span style="--c:var(--steel)">where it actually stopped</span>
+      </div>
+    </div>
+    <canvas id="scene" role="img" aria-label="Side view of an overhead crane: trolley on a rail with a load hanging from a rope, with a flag marking the predicted stop point."></canvas>
+  </section>
+
+  <div class="grid">
+    <section class="card">
+      <h2>Drive</h2>
+      <button id="toggle" class="big on" aria-pressed="true">Anti-sway ON <kbd>T</kbd></button>
+      <div class="row">
+        <button class="jog" id="jogL" aria-label="Jog left (hold)">◀</button>
+        <button class="jog" id="jogR" aria-label="Jog right (hold)">▶</button>
+      </div>
+      <p class="hint">Hold <kbd>←</kbd>/<kbd>→</kbd> (or <kbd>A</kbd>/<kbd>D</kbd>) to jog, release to stop. Click the scene to place the target.</p>
+      <div class="row">
+        <button id="kick">Kick the load <kbd>K</kbd></button>
+        <button id="reset">Reset <kbd>R</kbd></button>
+      </div>
+      <div class="slider"><div class="top"><label for="vmax">Jog speed</label><output id="vmaxO"></output></div>
+        <input id="vmax" type="range" min="0.5" max="3" step="0.1" value="2"></div>
+      <div class="slider"><div class="top"><label for="rate">Joystick ramp</label><output id="rateO"></output></div>
+        <input id="rate" type="range" min="0.5" max="6" step="0.1" value="2"></div>
+      <div class="slider"><div class="top"><label for="len">Rope length</label><output id="lenO"></output></div>
+        <input id="len" type="range" min="1.5" max="4.5" step="0.1" value="2"></div>
+      <div class="slider"><div class="top"><label for="mass">Load mass</label><output id="massO"></output></div>
+        <input id="mass" type="range" min="100" max="1500" step="50" value="500"></div>
+      <div class="slider"><div class="top"><label for="speed">Playback speed</label><output id="speedO"></output></div>
+        <input id="speed" type="range" min="0.1" max="1" step="0.05" value="1"></div>
+    </section>
+
+    <section class="card">
+      <h2>Stop-point display</h2>
+      <div class="seg" role="radiogroup" aria-label="When to show the stop point">
+        <input type="radio" name="stopMode" id="sm-off" value="off"><label for="sm-off">Hidden</label>
+        <input type="radio" name="stopMode" id="sm-anti" value="anti"><label for="sm-anti">With anti-sway</label>
+        <input type="radio" name="stopMode" id="sm-always" value="always"><label for="sm-always">Always</label>
+      </div>
+      <label class="chk"><input type="checkbox" id="oBand"> Load swing band after stop</label>
+      <label class="chk"><input type="checkbox" id="oPath"> Predicted load path</label>
+      <label class="chk"><input type="checkbox" id="oTarget"> Target flag and miss distance</label>
+      <label class="chk"><input type="checkbox" id="oMarks"> Mark where it actually stopped</label>
+      <label class="chk"><input type="checkbox" id="oScope"> Scope (sway, speed)</label>
+      <p class="hint">“Stop point” is the rest position of the trolley if the joystick is released now. The band is how far the load still swings around it once the trolley has stopped.</p>
+      <button id="clearMarks" style="margin-top:8px">Clear stop marks</button>
+    </section>
+
+    <section class="card">
+      <h2>Readout</h2>
+      <div class="stat hero"><span>Predicted stop point</span><b id="rStop">—</b></div>
+      <div class="stat"><span>Ahead of trolley</span><b id="rAhead">—</b></div>
+      <div class="stat"><span>Miss vs target</span><b id="rTarget">—</b></div>
+      <div class="stat"><span>Load swing after stop</span><b id="rBand">—</b></div>
+      <div class="stat"><span>Load calm within</span><b id="rSettle">—</b></div>
+      <div class="stat"><span>Last stop (actual / predicted)</span><b id="rLast">—</b></div>
+      <div class="stat"><span>Sway angle</span><b id="rTheta">0.0°</b></div>
+      <div class="stat"><span>Trolley speed</span><b id="rSpeed">0.00 m/s</b></div>
+      <div class="stat" style="display:block"><div style="display:flex;justify-content:space-between"><span>Drive force</span><b id="rForce">0 N</b></div>
+        <div class="meter"><div id="fBar"></div></div></div>
+    </section>
+
+    <section class="card full" id="scopeCard">
+      <h2>Scope — last 12 s</h2>
+      <canvas id="scope"></canvas>
+    </section>
+  </div>
+</main>
+
+<script>
+// ===== SIM CORE (no DOM) =====
+const G = 9.81;
+const DT = 0.01;            // fixed physics step (s)
+const F_MAX = 3000;         // drive force limit (N)
+const V_MAX = 2.0;          // joystick full-scale speed (m/s)
+const SWAY_DAMP = 0.03;     // light air/rope damping on the load (1/s)
+const KV_PLAIN = 40000;      // plain velocity servo gain, anti-sway OFF (N per m/s)
+const Q_LQR = [1e4, 2e3, 10]; // weights on [trolley speed, sway angle, sway rate]
+const R_LQR = 1e-2;
+
+// Nonlinear trolley + swinging load.  Load x = xt + l sin(th).
+// state s = [x, v, th, w]; F = drive force on the trolley.
+function deriv(s, F, p) {
+  const M = p.M, m = p.m, l = p.l;
+  const th = s[2], w = s[3];
+  const sn = Math.sin(th), cs = Math.cos(th);
+  const a = (F + m * sn * (G * cs + l * w * w)) / (M + m * sn * sn);
+  const alpha = -(a * cs + G * sn) / l - SWAY_DAMP * w;
+  return [s[1], a, w, alpha];
+}
+
+function rk4(s, F, p, dt) {
+  const k1 = deriv(s, F, p);
+  const s2 = s.map((v, i) => v + 0.5 * dt * k1[i]);
+  const k2 = deriv(s2, F, p);
+  const s3 = s.map((v, i) => v + 0.5 * dt * k2[i]);
+  const k3 = deriv(s3, F, p);
+  const s4 = s.map((v, i) => v + dt * k3[i]);
+  const k4 = deriv(s4, F, p);
+  return s.map((v, i) => v + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]));
+}
+
+// Rail end stops: the trolley hits a hard stop at either end.
+const X_MIN = 0.6, X_MAX = 11.4;
+function advance(s, F, p) {
+  const n = rk4(s, F, p, DT);
+  if (n[0] < X_MIN) { n[0] = X_MIN; if (n[1] < 0) n[1] = 0; }
+  else if (n[0] > X_MAX) { n[0] = X_MAX; if (n[1] > 0) n[1] = 0; }
+  return n;
+}
+
+// ---- tiny matrix helpers (n <= 4) ----
+const mm = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((s, v, k) => s + v * B[k][j], 0)));
+const mt = A => A[0].map((_, j) => A.map(r => r[j]));
+const madd = (A, B, c = 1) => A.map((r, i) => r.map((v, j) => v + c * B[i][j]));
+const mscale = (A, c) => A.map(r => r.map(v => v * c));
+const eye = n => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j)));
+
+function expm(A) {            // Taylor series, fine for small ||A||
+  let R = eye(A.length), T = eye(A.length);
+  for (let k = 1; k < 18; k++) { T = mscale(mm(T, A), 1 / k); R = madd(R, T); }
+  return R;
+}
+
+// LQR for the sway dynamics, linearised about the hanging position.
+// z = [trolley speed, sway angle, sway rate];  u = drive force.
+// The position is not a state: the operator commands speed.
+function designLQR(p) {
+  const { M, m, l } = p;
+  const A = [[0, m * G / M, 0], [0, 0, 1], [0, -(M + m) * G / (M * l), 0]];
+  const B = [[1 / M], [0], [-1 / (M * l)]];
+  // zero-order-hold discretisation via the augmented exponential
+  const E = [[...A[0], B[0][0]], [...A[1], B[1][0]], [...A[2], B[2][0]], [0, 0, 0, 0]];
+  const Ed = expm(mscale(E, DT));
+  const Ad = Ed.slice(0, 3).map(r => r.slice(0, 3));
+  const Bd = Ed.slice(0, 3).map(r => [r[3]]);
+  const Q = [[Q_LQR[0], 0, 0], [0, Q_LQR[1], 0], [0, 0, Q_LQR[2]]].map(r => r.map(v => v * DT));
+  const R = R_LQR * DT;
+  let P = Q, K = [[0, 0, 0]];
+  for (let it = 0; it < 20000; it++) {
+    const BtP = mm(mt(Bd), P);
+    const S = R + mm(BtP, Bd)[0][0];
+    const Kn = mscale(mm(BtP, Ad), 1 / S);
+    const Pn = madd(madd(Q, mm(mt(Ad), mm(P, Ad))), mm(mt(mm(BtP, Ad)), Kn), -1);
+    let d = 0; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) d = Math.max(d, Math.abs(Pn[i][j] - P[i][j]));
+    P = Pn; K = Kn;
+    if (d < 1e-9 * (1 + Math.abs(P[0][0]))) break;
+  }
+  return K[0];
+}
+
+// Controller: returns drive force for state s, shaped speed command vc.
+function control(s, vc, antiSway, K) {
+  let F;
+  if (antiSway) F = -(K[0] * (s[1] - vc) + K[1] * s[2] + K[2] * s[3]);
+  else F = KV_PLAIN * (vc - s[1]);
+  return Math.max(-F_MAX, Math.min(F_MAX, F));
+}
+
+// Joystick ramp: shaped command moves toward the raw command at <= rate.
+function ramp(vc, raw, rate, dt) {
+  const d = raw - vc, step = rate * dt;
+  return Math.abs(d) <= step ? raw : vc + Math.sign(d) * step;
+}
+
+// Predict what happens if the operator lets go of the joystick right now.
+// Returns the rest position of the trolley, the load's swing band after the
+// trolley has been brought to a halt, and how long the load takes to calm down.
+function predictStop(s0, vc0, p, antiSway, K, rate, T = 30) {
+  let s = s0.slice(), vc = vc0, tRel = null;
+  const n = Math.round(T / DT), stride = 5, win = Math.round(6 / DT);
+  const path = [], xs = [], xl = [];
+  for (let i = 0; i < n; i++) {
+    vc = ramp(vc, 0, rate, DT);
+    if (tRel === null && vc === 0) tRel = i * DT;
+    s = advance(s, control(s, vc, antiSway, K), p);
+    xs.push(s[0]); xl.push(s[0] + p.l * Math.sin(s[2]));
+    if (i % stride === 0) path.push([s[0], xl[i], -p.l * Math.cos(s[2])]);
+  }
+  let acc = 0;
+  for (let i = n - win; i < n; i++) acc += xs[i];
+  const xStop = acc / win;               // rest position = mean over the last 6 s
+  // swing band: load extremes during the 8 s after the command reaches zero
+  let lo = Infinity, hi = -Infinity;
+  const i0 = Math.round((tRel ?? 0) / DT), i1 = Math.min(n, i0 + Math.round(8 / DT));
+  for (let i = i0; i < i1; i++) { lo = Math.min(lo, xl[i]); hi = Math.max(hi, xl[i]); }
+  // settle time: last moment the load was more than 3 cm from the rest point
+  let tSettle = 0;
+  for (let i = n - 1; i >= 0; i--) if (Math.abs(xl[i] - xStop) > 0.03) { tSettle = (i + 1) * DT; break; }
+  return { xStop, loadMin: Math.min(lo, xStop), loadMax: Math.max(hi, xStop), path, tSettle, settled: tSettle < T - 0.5 };
+}
+
+// ===== END SIM CORE =====
+
+
+// ================= UI =================
+const $ = id => document.getElementById(id);
+const P = { M: 300, m: 500, l: 2 };            // trolley mass, load mass, rope length
+let K = designLQR(P);
+
+const DEFAULTS = { stopMode: 'anti', band: true, path: true, target: true, marks: true, scope: true,
+  vmax: 2, rate: 2, len: 2, mass: 500, speed: 1 };
+let opt = { ...DEFAULTS };
+try { Object.assign(opt, JSON.parse(localStorage.getItem('antiswayProto') || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem('antiswayProto', JSON.stringify(opt)); } catch (e) {} };
+
+const st = { s: [1, 0, 0, 0], vc: 0, F: 0, t: 0, anti: true, target: 8, marks: [],
+  awaitRest: false, restT: 0, releasePred: null, wasMoving: false, last: null };
+const keys = { left: false, right: false }, btn = { left: false, right: false };
+const hist = []; let histT = 0;
+let pred = null, predFrame = 0, markerAlpha = 0;
+
+const raw = () => opt.vmax * ((keys.right || btn.right) - (keys.left || btn.left));
+
+function stepOnce() {
+  const r = raw();
+  if (r !== 0) { st.awaitRest = false; st.wasMoving = true; }
+  else if (st.wasMoving) {                    // joystick just released: remember what we promised
+    st.wasMoving = false; st.awaitRest = true; st.restT = 0;
+    st.releasePred = predictStop(st.s, st.vc, P, st.anti, K, opt.rate).xStop;
+  }
+  st.vc = ramp(st.vc, r, opt.rate, DT);
+  st.F = control(st.s, st.vc, st.anti, K);
+  st.s = advance(st.s, st.F, P);
+  st.t += DT;
+  if (st.awaitRest) {                          // trolley counts as stopped after 0.5 s below 5 cm/s
+    st.restT = (st.vc === 0 && Math.abs(st.s[1]) < 0.05) ? st.restT + DT : 0;
+    if (st.restT > 0.5) {
+      st.awaitRest = false;
+      st.last = { x: st.s[0], pred: st.releasePred, anti: st.anti };
+      st.marks.push(st.last); if (st.marks.length > 6) st.marks.shift();
+    }
+  }
+  histT += DT;
+  if (histT >= 0.05) { histT = 0; hist.push([st.t, st.s[2] * 57.2958, st.s[1], st.vc, st.F]); if (hist.length > 240) hist.shift(); }
+}
+
+// ---- controls ----
+function setAnti(on) {
+  st.anti = on;
+  const b = $('toggle');
+  b.className = 'big ' + (on ? 'on' : 'off'); b.setAttribute('aria-pressed', on);
+  b.firstChild.textContent = 'Anti-sway ' + (on ? 'ON' : 'OFF') + ' ';
+  $('pill').className = 'pill ' + (on ? 'on' : 'off');
+  $('pill').lastElementChild.textContent = 'Anti-sway ' + (on ? 'ON' : 'OFF');
+}
+$('toggle').onclick = () => setAnti(!st.anti);
+$('kick').onclick = () => { st.s[3] += 0.5; };
+$('reset').onclick = () => { st.s = [1, 0, 0, 0]; st.vc = 0; st.awaitRest = false; st.wasMoving = false; hist.length = 0; };
+$('clearMarks').onclick = () => { st.marks = []; st.last = null; };
+function holdBtn(el, dir) {
+  const on = e => { e.preventDefault(); btn[dir] = true; el.classList.add('held'); el.setPointerCapture?.(e.pointerId); };
+  const off = () => { btn[dir] = false; el.classList.remove('held'); };
+  el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off);
+  el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+}
+holdBtn($('jogL'), 'left'); holdBtn($('jogR'), 'right');
+
+addEventListener('keydown', e => {
+  if (e.target.matches('input[type=range],select')) { if (e.key.startsWith('Arrow')) return; }
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') { keys.left = true; e.preventDefault(); }
+  else if (k === 'arrowright' || k === 'd') { keys.right = true; e.preventDefault(); }
+  else if (e.repeat) return;
+  else if (k === 't') setAnti(!st.anti);
+  else if (k === 'k') $('kick').click();
+  else if (k === 'r') $('reset').click();
+});
+addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') keys.left = false;
+  if (k === 'arrowright' || k === 'd') keys.right = false;
+});
+addEventListener('blur', () => { keys.left = keys.right = false; });
+
+// ---- sliders and options ----
+const fmt = { vmax: v => (+v).toFixed(1) + ' m/s', rate: v => (+v).toFixed(1) + ' m/s²',
+  len: v => (+v).toFixed(1) + ' m', mass: v => v + ' kg', speed: v => '×' + (+v).toFixed(2) };
+for (const id of ['vmax', 'rate', 'len', 'mass', 'speed']) {
+  const el = $(id); el.value = opt[id]; $(id + 'O').textContent = fmt[id](el.value);
+  el.addEventListener('input', () => {
+    opt[id] = +el.value; $(id + 'O').textContent = fmt[id](el.value); save();
+    if (id === 'len' || id === 'mass') { P.l = opt.len; P.m = opt.mass; K = designLQR(P); }
+  });
+}
+P.l = opt.len; P.m = opt.mass; K = designLQR(P);
+document.querySelectorAll('input[name=stopMode]').forEach(r => {
+  r.checked = r.value === opt.stopMode;
+  r.addEventListener('change', () => { opt.stopMode = r.value; save(); });
+});
+for (const [id, key] of [['oBand', 'band'], ['oPath', 'path'], ['oTarget', 'target'], ['oMarks', 'marks'], ['oScope', 'scope']]) {
+  const el = $(id); el.checked = opt[key];
+  el.addEventListener('change', () => { opt[key] = el.checked; save(); $('scopeCard').hidden = !opt.scope; });
+}
+$('scopeCard').hidden = !opt.scope;
+
+// ================= Drawing =================
+const cv = $('scene'), cx = cv.getContext('2d');
+const sc2 = $('scope'), sx = sc2.getContext('2d');
+let sc = 70, W = 900, H = 560, dpr = 1;
+const col = {};
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const n of ['sky', 'floor', 'steel', 'trolley', 'load', 'stop', 'target', 'ink', 'muted', 'line', 'panel', 'warn'])
+    col[n] = cs.getPropertyValue('--' + n).trim();
+}
+function resize() {
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  W = cv.clientWidth; sc = W / 13; H = Math.round(8 * sc);
+  cv.style.height = H + 'px'; cv.width = W * dpr; cv.height = H * dpr;
+  const w2 = sc2.clientWidth, h2 = sc2.clientHeight;
+  sc2.width = w2 * dpr; sc2.height = h2 * dpr;
+  if (col.sky) { drawScene(); if (opt.scope) drawScope(); }   // resizing clears the canvases
+}
+new ResizeObserver(resize).observe(cv); new ResizeObserver(resize).observe(sc2);
+const railY = () => 1.1 * sc, groundY = () => 7.1 * sc;
+const X = x => (x + 0.5) * sc;
+
+function alpha(c, a) {            // css color -> rgba with alpha (hex only)
+  const h = c.replace('#', ''); const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+function text(t, x, y, o = {}) {
+  cx.font = `${o.w || 500} ${o.s || 12}px system-ui, sans-serif`;
+  cx.fillStyle = o.c || col.muted; cx.textAlign = o.a || 'center'; cx.textBaseline = o.b || 'alphabetic';
+  cx.fillText(t, x, y);
+}
+function flag(x, yTop, label, color, a = 1, side = 1) {
+  cx.save(); cx.globalAlpha = a; cx.fillStyle = color;
+  const w = Math.max(92, label.length * 7 + 14), h = 22;
+  cx.beginPath(); cx.roundRect(x, yTop, w * side, h, 4); cx.fill();
+  cx.fillStyle = '#fff'; cx.font = '600 12px system-ui, sans-serif'; cx.textBaseline = 'middle'; cx.textAlign = 'center';
+  cx.fillText(label, x + w * side / 2, yTop + h / 2 + 0.5);
+  cx.restore();
+}
+
+function drawScene() {
+  const rY = railY(), gY = groundY();
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.clearRect(0, 0, W, H);
+  cx.fillStyle = col.sky; cx.fillRect(0, 0, W, H);
+  // faint metre grid
+  cx.strokeStyle = alpha(col.line, 0.6); cx.lineWidth = 1;
+  for (let m = 0; m <= 12; m++) { cx.beginPath(); cx.moveTo(X(m), rY); cx.lineTo(X(m), gY); cx.stroke(); }
+  // floor + ruler
+  cx.fillStyle = col.floor; cx.fillRect(0, gY, W, H - gY);
+  cx.strokeStyle = col.steel; cx.lineWidth = 1;
+  for (let m = 0; m <= 12; m++) {
+    cx.beginPath(); cx.moveTo(X(m), gY); cx.lineTo(X(m), gY + (m % 5 === 0 ? 9 : 5)); cx.stroke();
+    if (sc > 45 || m % 2 === 0) text(m + '', X(m), gY + 24, { s: 11 });
+  }
+  text('m', X(12.6) - 4, gY + 24, { s: 11 });
+  // gantry
+  cx.fillStyle = col.steel;
+  cx.fillRect(X(0) - 5, rY, 10, gY - rY); cx.fillRect(X(12) - 5, rY, 10, gY - rY);
+  cx.fillRect(X(0) - 8, rY - 7, X(12) - X(0) + 16, 14);
+  // end stops
+  cx.fillStyle = col.warn;
+  cx.fillRect(X(X_MIN) - 0.45 * sc - 4, rY + 7, 4, 8); cx.fillRect(X(X_MAX) + 0.45 * sc, rY + 7, 4, 8);
+
+  const vis = opt.stopMode === 'always' || (opt.stopMode === 'anti' && st.anti);
+  markerAlpha += ((vis ? 1 : 0) - markerAlpha) * 0.18;
+  const mA = markerAlpha < 0.01 ? 0 : markerAlpha;
+
+  // target
+  if (opt.target) {
+    const tx = X(st.target);
+    cx.strokeStyle = col.target; cx.lineWidth = 2; cx.setLineDash([2, 4]);
+    cx.beginPath(); cx.moveTo(tx, gY - 1.4 * sc); cx.lineTo(tx, gY); cx.stroke(); cx.setLineDash([]);
+    flag(tx, gY - 1.4 * sc, 'TARGET ' + st.target.toFixed(1), col.target, 1, st.target > 9.5 ? -1 : 1);
+  }
+  // actual stop marks
+  if (opt.marks) st.marks.forEach((mk, i) => {
+    const a = 0.35 + 0.65 * (i + 1) / st.marks.length, x = X(mk.x);
+    cx.save(); cx.globalAlpha = a; cx.fillStyle = col.steel;
+    cx.beginPath(); cx.moveTo(x, gY + 2); cx.lineTo(x - 6, gY + 12); cx.lineTo(x + 6, gY + 12); cx.closePath(); cx.fill();
+    cx.restore();
+  });
+
+  if (mA > 0 && pred) {
+    cx.save(); cx.globalAlpha = mA;
+    const sx0 = X(pred.xStop);
+    // swing band on the floor
+    if (opt.band) {
+      const a = X(pred.loadMin), b = X(pred.loadMax);
+      cx.fillStyle = alpha(col.stop, 0.28); cx.beginPath(); cx.roundRect(a, gY - 16, Math.max(b - a, 3), 16, 3); cx.fill();
+      cx.strokeStyle = col.stop; cx.lineWidth = 2;
+      cx.beginPath(); cx.moveTo(a, gY - 20); cx.lineTo(a, gY); cx.moveTo(Math.max(b, a + 3), gY - 20); cx.lineTo(Math.max(b, a + 3), gY); cx.stroke();
+    }
+    // predicted load path
+    if (opt.path) {
+      cx.strokeStyle = alpha(col.stop, 0.65); cx.lineWidth = 1.5; cx.setLineDash([2, 5]);
+      cx.beginPath();
+      pred.path.forEach((p, i) => { const px = X(p[1]), py = rY + (-p[2]) * sc; i ? cx.lineTo(px, py) : cx.moveTo(px, py); });
+      cx.stroke(); cx.setLineDash([]);
+    }
+    // stop line + flag
+    cx.strokeStyle = col.stop; cx.lineWidth = 2; cx.setLineDash([7, 5]);
+    cx.beginPath(); cx.moveTo(sx0, rY + 7); cx.lineTo(sx0, gY); cx.stroke(); cx.setLineDash([]);
+    cx.fillStyle = col.stop; cx.beginPath(); cx.moveTo(sx0, gY - 20); cx.lineTo(sx0 - 7, gY - 32); cx.lineTo(sx0 + 7, gY - 32); cx.closePath(); cx.fill();
+    flag(sx0, 14, 'STOP ' + pred.xStop.toFixed(2) + ' m', col.stop, 1, pred.xStop > 9.5 ? -1 : 1);
+    cx.restore();
+  }
+
+  // trolley, rope, load
+  const x0 = X(st.s[0]), th = st.s[2], l = P.l * sc;
+  cx.fillStyle = col.trolley; cx.beginPath(); cx.roundRect(x0 - 0.45 * sc, rY + 7, 0.9 * sc, 0.42 * sc, 5); cx.fill();
+  cx.fillStyle = col.ink; [-0.28, 0.28].forEach(d => { cx.beginPath(); cx.arc(x0 + d * sc, rY + 7, 4, 0, 6.3); cx.fill(); });
+  const px = x0, py = rY + 7 + 0.42 * sc * 0.5;
+  cx.save(); cx.translate(px, py); cx.rotate(-th);
+  cx.strokeStyle = col.ink; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(0, 0); cx.lineTo(0, l - 0.3 * sc); cx.stroke();
+  cx.fillStyle = col.steel; cx.fillRect(-5, l - 0.34 * sc, 10, 8);
+  cx.fillStyle = col.load; cx.beginPath(); cx.roundRect(-0.36 * sc, l - 0.3 * sc, 0.72 * sc, 0.6 * sc, 4); cx.fill();
+  cx.strokeStyle = alpha(col.sky, 0.5); cx.lineWidth = 2;
+  for (let i = -1; i <= 1; i++) { cx.beginPath(); cx.moveTo(i * 0.2 * sc, l - 0.26 * sc); cx.lineTo(i * 0.2 * sc, l + 0.26 * sc); cx.stroke(); }
+  cx.restore();
+
+  // load shadow on floor shows where the load is right now
+  const lx = X(st.s[0] + P.l * Math.sin(th));
+  cx.fillStyle = alpha(col.ink, 0.18); cx.beginPath(); cx.ellipse(lx, gY + 1, 0.42 * sc, 4, 0, 0, 6.3); cx.fill();
+}
+
+function drawScope() {
+  const w = sc2.clientWidth, h = sc2.clientHeight;
+  sx.setTransform(dpr, 0, 0, dpr, 0, 0); sx.clearRect(0, 0, w, h);
+  const padL = 46, padR = 8, gap = 22, ph = (h - 14 - gap) / 2;
+  const t1 = st.t, t0 = t1 - 12;
+  const plot = (y0, label, unit, get, series, lim) => {
+    sx.strokeStyle = col.line; sx.lineWidth = 1; sx.strokeRect(padL, y0, w - padL - padR, ph);
+    sx.beginPath(); sx.moveTo(padL, y0 + ph / 2); sx.lineTo(w - padR, y0 + ph / 2); sx.stroke();
+    sx.fillStyle = col.muted; sx.font = '11px system-ui, sans-serif'; sx.textAlign = 'right'; sx.textBaseline = 'middle';
+    sx.fillText('+' + lim, padL - 6, y0 + 6); sx.fillText('0', padL - 6, y0 + ph / 2); sx.fillText('−' + lim, padL - 6, y0 + ph - 6);
+    sx.textAlign = 'left'; sx.fillText(label + ' (' + unit + ')', padL + 6, y0 + 12);
+    for (const [idx, color, dash] of series) {
+      sx.strokeStyle = color; sx.lineWidth = 1.8; sx.setLineDash(dash || []); sx.beginPath();
+      hist.forEach((r, i) => {
+        const x = padL + (r[0] - t0) / 12 * (w - padL - padR);
+        const y = y0 + ph / 2 - Math.max(-1, Math.min(1, r[idx] / lim)) * ph / 2;
+        i ? sx.lineTo(x, y) : sx.moveTo(x, y);
+      });
+      sx.stroke(); sx.setLineDash([]);
+    }
+  };
+  const thLim = Math.max(10, Math.ceil(Math.max(0, ...hist.map(r => Math.abs(r[1]))) / 10) * 10);
+  const vLim = Math.max(1, Math.ceil(opt.vmax));
+  plot(4, 'Sway angle', '°', null, [[1, col.stop]], thLim);
+  plot(4 + ph + gap, 'Trolley speed (solid) and joystick command (dashed)', 'm/s', null, [[3, col.muted, [5, 4]], [2, col.trolley]], vLim);
+  sx.fillStyle = col.muted; sx.textAlign = 'right'; sx.textBaseline = 'alphabetic'; sx.font = '11px system-ui, sans-serif';
+  sx.fillText('now', w - padR, h - 2);
+}
+
+// ---- readouts ----
+const set = (id, v, cls) => { const el = $(id); el.textContent = v; if (cls !== undefined) el.className = cls; };
+function updateReadout() {
+  const vis = opt.stopMode === 'always' || (opt.stopMode === 'anti' && st.anti);
+  if (vis && pred) {
+    set('rStop', pred.xStop.toFixed(2) + ' m');
+    const d = pred.xStop - st.s[0];
+    set('rAhead', (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2) + ' m');
+    const e = pred.xStop - st.target;
+    set('rTarget', opt.target ? (e >= 0 ? '+' : '−') + Math.abs(e).toFixed(2) + ' m' : '—', opt.target ? (Math.abs(e) < 0.1 ? 'good' : '') : '');
+    const lo = pred.loadMin - pred.xStop, hi = pred.loadMax - pred.xStop;
+    set('rBand', (lo >= -0.005 ? '0' : '−' + Math.abs(lo).toFixed(2)) + ' … ' + (hi <= 0.005 ? '0' : '+' + hi.toFixed(2)) + ' m');
+    set('rSettle', pred.settled ? pred.tSettle.toFixed(1) + ' s' : 'keeps swinging (>30 s)', pred.tSettle < 10 ? 'good' : 'bad');
+  } else for (const id of ['rStop', 'rAhead', 'rTarget', 'rBand', 'rSettle']) set(id, '—', '');
+  if (st.last) set('rLast', st.last.x.toFixed(2) + ' / ' + (st.last.pred ?? NaN).toFixed(2) + ' m');
+  set('rTheta', (st.s[2] * 57.2958).toFixed(1) + '°');
+  set('rSpeed', st.s[1].toFixed(2) + ' m/s');
+  set('rForce', Math.round(st.F) + ' N');
+  $('fBar').style.width = Math.min(100, Math.abs(st.F) / F_MAX * 100) + '%';
+  $('fBar').style.background = Math.abs(st.F) > 0.98 * F_MAX ? col.warn : col.trolley;
+}
+
+cv.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect();
+  st.target = Math.max(1, Math.min(11, Math.round(((e.clientX - r.left) / sc - 0.5) * 10) / 10));
+});
+
+// ================= Loop =================
+let last = performance.now(), acc = 0;
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now; acc += dt * opt.speed;
+  while (acc >= DT) { stepOnce(); acc -= DT; }
+  const vis = opt.stopMode !== 'off' && (opt.stopMode === 'always' || st.anti);
+  if (vis && (predFrame++ % 2 === 0 || !pred)) pred = predictStop(st.s, st.vc, P, st.anti, K, opt.rate);
+  readColors(); drawScene(); updateReadout();
+  if (opt.scope) drawScope();
+  requestAnimationFrame(frame);
+}
+resize(); setAnti(true); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
