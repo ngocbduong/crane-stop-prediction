@@ -8,13 +8,15 @@
   :root {
     --bg: #f3f4f1; --panel: #ffffff; --ink: #1b1f23; --muted: #596270; --line: #d8dbd5;
     --sky: #eef1ee; --floor: #cdd1ca; --steel: #6c7682; --trolley: #2f6f8f; --load: #3b4654;
-    --stop: #e0540a; --target: #25883f; --on: #0b7a75; --off: #8a5a00; --warn: #c42b2b;
+    --stop: #c94a08; --target: #24853d; --on: #0b7a75; --off: #8a5a00; --warn: #c42b2b;
+    --on-color: #ffffff; /* text on the stop, target and trolley colours */
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #121518; --panel: #1b2024; --ink: #e8eaed; --muted: #9aa4af; --line: #2d353b;
       --sky: #171c20; --floor: #2f373d; --steel: #8a95a2; --trolley: #4aa3c7; --load: #a9b4c1;
       --stop: #ff8a3d; --target: #55d06b; --on: #2ec4b6; --off: #e0a53a; --warn: #ff6b6b;
+      --on-color: #121518;
     }
   }
   * { box-sizing: border-box; }
@@ -44,7 +46,7 @@
   button:hover { border-color: var(--steel); }
   button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--trolley); outline-offset: 2px; }
   button.jog { flex: 1; font-size: 16px; padding: 12px; user-select: none; touch-action: none; }
-  button.jog.held { background: var(--trolley); color: #fff; border-color: var(--trolley); }
+  button.jog.held { background: var(--trolley); color: var(--on-color); border-color: var(--trolley); }
   button.big { width: 100%; padding: 12px; font-weight: 600; font-size: 15px; border-width: 2px; }
   button.big.on { color: var(--on); border-color: var(--on); }
   button.big.off { color: var(--off); border-color: var(--off); }
@@ -56,7 +58,7 @@
   .seg input { position: absolute; opacity: 0; }
   .seg label { text-align: center; padding: 7px 4px; cursor: pointer; font-size: 12.5px; border-right: 1px solid var(--line); }
   .seg label:last-of-type { border-right: 0; }
-  .seg input:checked + label { background: var(--stop); color: #fff; font-weight: 600; }
+  .seg input:checked + label { background: var(--stop); color: var(--on-color); font-weight: 600; }
   .seg input:focus-visible + label { outline: 2px solid var(--trolley); outline-offset: -2px; }
   .slider { margin: 10px 0; }
   .slider .top { display: flex; justify-content: space-between; }
@@ -345,7 +347,8 @@ function holdBtn(el, dir) {
 holdBtn($('jogL'), 'left'); holdBtn($('jogR'), 'right');
 
 addEventListener('keydown', e => {
-  if (e.target.matches('input[type=range],select')) { if (e.key.startsWith('Arrow')) return; }
+  // Sliders and the stop-point options are changed with the arrow keys themselves
+  if (e.target.matches('input[type=range],input[type=radio]')) { if (e.key.startsWith('Arrow')) return; }
   const k = e.key.toLowerCase();
   if (k === 'arrowleft' || k === 'a') { keys.left = true; e.preventDefault(); }
   else if (k === 'arrowright' || k === 'd') { keys.right = true; e.preventDefault(); }
@@ -389,7 +392,7 @@ let sc = 70, W = 900, H = 560, dpr = 1;
 const col = {};
 function readColors() {
   const cs = getComputedStyle(document.documentElement);
-  for (const n of ['sky', 'floor', 'steel', 'trolley', 'load', 'stop', 'target', 'ink', 'muted', 'line', 'panel', 'warn'])
+  for (const n of ['sky', 'floor', 'steel', 'trolley', 'load', 'stop', 'target', 'ink', 'muted', 'line', 'panel', 'warn', 'on-color'])
     col[n] = cs.getPropertyValue('--' + n).trim();
 }
 function resize() {
@@ -417,7 +420,7 @@ function flag(x, yTop, label, color, a = 1, side = 1) {
   cx.save(); cx.globalAlpha = a; cx.fillStyle = color;
   const w = Math.max(92, label.length * 7 + 14), h = 22;
   cx.beginPath(); cx.roundRect(x, yTop, w * side, h, 4); cx.fill();
-  cx.fillStyle = '#fff'; cx.font = '600 12px system-ui, sans-serif'; cx.textBaseline = 'middle'; cx.textAlign = 'center';
+  cx.fillStyle = col['on-color']; cx.font = '600 12px system-ui, sans-serif'; cx.textBaseline = 'middle'; cx.textAlign = 'center';
   cx.fillText(label, x + w * side / 2, yTop + h / 2 + 0.5);
   cx.restore();
 }
